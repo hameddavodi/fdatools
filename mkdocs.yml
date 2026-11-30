@@ -8,6 +8,7 @@ docs_dir: docs
 strict: true
 theme:
   name: material
+  custom_dir: overrides
   features:
     - navigation.sections
     - navigation.top
@@ -24,6 +25,40 @@ theme:
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
+hooks:
+  - tools/mkdocs_seo.py
+extra:
+  # Search engine settings, used by overrides/main.html and tools/mkdocs_seo.py.
+  home_title: "fdatools: functional data analysis in Python, a rewrite of R's fda"
+  llms_details: >-
+    fdatools is a Python library for functional data analysis (FDA). It is a
+    clean-room rewrite of the R package fda (Ramsay, Hooker and Graves, 6.3.0),
+    tested against R output. Install with `pip install fdatools` or
+    `uv add fdatools`; import as `import fdatools as fdt`.
+  software:
+    "@context": https://schema.org
+    "@type": SoftwareSourceCode
+    name: fdatools
+    description: >-
+      Functional data analysis for Python: basis expansions, smoothing,
+      functional PCA and CCA, functional regression, curve registration and
+      principal differential analysis. A clean-room rewrite of R's fda package.
+    url: https://hameddavodi.github.io/fdatools/
+    codeRepository: https://github.com/hameddavodi/fdatools
+    programmingLanguage: Python
+    runtimePlatform: Python 3.10+
+    license: https://opensource.org/license/bsd-3-clause
+    author:
+      "@type": Person
+      name: Hamed Davodi
+    keywords:
+      - functional data analysis
+      - FDA
+      - R fda package
+      - smoothing splines
+      - functional PCA
+      - curve registration
+      - functional regression
 plugins:
   - search
   - mkdocstrings:

@@ -1,0 +1,38 @@
+{#- Search engine and link-preview tags. Descriptions in page.meta are already
+    HTML-escaped by tools/mkdocs_seo.py; everything else is escaped here. -#}
+{% extends "base.html" %}
+
+{% block htmltitle %}
+  {% if page and page.is_homepage and config.extra.home_title %}
+    <title>{{ config.extra.home_title | e }}</title>
+  {% else %}
+    {{ super() }}
+  {% endif %}
+{% endblock %}
+
+{% block extrahead %}
+  {% if page and page.meta and page.meta.robots %}
+    <meta name="robots" content="{{ page.meta.robots | e }}">
+  {% endif %}
+  {% if page %}
+    {% if page.is_homepage and config.extra.home_title %}
+      {% set seo_title = config.extra.home_title %}
+    {% else %}
+      {% set seo_title = (page.title | striptags) ~ " - " ~ config.site_name %}
+    {% endif %}
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{ config.site_name | e }}">
+    <meta property="og:title" content="{{ seo_title | e }}">
+    {% if page.meta and page.meta.description %}
+      <meta property="og:description" content="{{ page.meta.description }}">
+    {% endif %}
+    {% if page.canonical_url %}
+      <meta property="og:url" content="{{ page.canonical_url | e }}">
+    {% endif %}
+    <meta name="twitter:card" content="summary">
+    {% if page.is_homepage and config.extra.software %}
+      {#- tojson escapes <, > and & so the JSON cannot close the script tag. -#}
+      <script type="application/ld+json">{{ config.extra.software | tojson }}</script>
+    {% endif %}
+  {% endif %}
+{% endblock %}
