@@ -1,0 +1,130 @@
+name: docs
+
+# Builds the docs on every push to main that can change them, deploys them to
+# GitHub Pages, then tells search engines which pages changed:
+#
+# - Google: the sitemap is submitted to Search Console. The login is keyless
+#   (Workload Identity Federation over OIDC): no Google key is stored in
+#   GitHub, and Google only accepts tokens from this repository's
+#   `search-console` environment, which only the main branch can use. The step
+#   is skipped until the repository variables GCP_WORKLOAD_IDENTITY_PROVIDER
+#   and GCP_SERVICE_ACCOUNT are set.
+# - Bing and the other IndexNow engines: only the changed URLs are sent. The
+#   IndexNow key is public by design; docs/<key>.txt proves the site is ours.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "src/**"
+      - "overrides/**"
+      - "mkdocs.yml"
+      - "tools/mkdocs_seo.py"
+      - "tools/search_ping.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time, and never cancel a deploy that is half done.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  SITE_URL: https://hameddavodi.github.io/fdatools/
+  INDEXNOW_KEY: cd869d7b418aa29ffc48def6a328fe61
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history: the page dates in sitemap.xml come from git.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked --extra dev --extra pandas --extra plot --extra io --extra econ --extra torch
+      - name: save the live sitemap, to find the pages that change
+        run: curl -fsSL --max-time 30 "${SITE_URL}sitemap.xml" -o old-sitemap.xml || rm -f old-sitemap.xml
+      - run: uv run mkdocs build --strict
+      - name: list the changed pages
+        run: uv run python tools/search_ping.py changed old-sitemap.xml site/sitemap.xml | tee changed-urls.txt
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: changed-urls
+          path: changed-urls.txt
+          retention-days: 7
+
+  deploy:
+    name: deploy
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write # publish the built site to GitHub Pages
+      id-token: write # deploy-pages proves the deploy comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  notify:
+    name: notify search engines
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # check out tools/search_ping.py
+      id-token: write # keyless Google login (Workload Identity Federation)
+    environment:
+      name: search-console
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: changed-urls
+      - name: log in to Google without a stored key
+        id: google
+        if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != ''
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/webmasters
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: submit the sitemap to Google Search Console
+        if: steps.google.outcome == 'success'
+        env:
+          GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: |
+          site=$(jq -rn --arg s "$SITE_URL" '$s | @uri')
+          sitemap=$(jq -rn --arg s "${SITE_URL}sitemap.xml" '$s | @uri')
+          curl -fsS --max-time 30 -X PUT -H "Authorization: Bearer $GOOGLE_TOKEN" \
+            -H "Content-Length: 0" \
+            "https://www.googleapis.com/webmasters/v3/sites/${site}/sitemaps/${sitemap}"
+          echo "Sitemap submitted to Google Search Console"
+      - name: explain the skipped Google step
+        if: steps.google.outcome == 'skipped'
+        run: >-
+          echo "::notice::Google sitemap submit skipped: set the repository variables
+          GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_SERVICE_ACCOUNT"
+      - name: send the changed pages to IndexNow (Bing and others)
+        run: >-
+          python3 tools/search_ping.py indexnow changed-urls.txt
+          --key "$INDEXNOW_KEY" --key-location "${SITE_URL}${INDEXNOW_KEY}.txt"

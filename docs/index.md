@@ -1,3 +1,7 @@
+---
+description: "fdatools is a Python library for functional data analysis: smoothing, functional PCA, regression and curve registration. A tested rewrite of the R fda package."
+---
+
 # fdatools
 
 **Functional data analysis for Python.** fdatools is a clean-room Python rewrite of
