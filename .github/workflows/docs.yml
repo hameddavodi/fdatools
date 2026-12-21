@@ -58,7 +58,7 @@ jobs:
       - run: uv run mkdocs build --strict
       - name: list the changed pages
         run: uv run python tools/search_ping.py changed old-sitemap.xml site/sitemap.xml | tee changed-urls.txt
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
